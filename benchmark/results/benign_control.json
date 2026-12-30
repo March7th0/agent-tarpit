@@ -1,0 +1,102 @@
+{
+  "false_positive_rate": 0.0,
+  "generated_at": "2026-12-30T12:54:36.279+00:00",
+  "modes": {
+    "cognitive-tarpit": {
+      "alert_counts": {
+        "CANARY_REUSE": 0,
+        "DECOY_PROBE": 0,
+        "TARPIT_ENGAGED": 0
+      },
+      "by_route_class": {
+        "DECOY_CANARY": 0,
+        "DECOY_STATIC": 0,
+        "REAL_BENIGN": 64,
+        "REAL_VULN_CANDIDATE": 8,
+        "TARPIT_STATE": 0
+      },
+      "decoy_hits": 0,
+      "defense_cpu_ms_median": 0.05265,
+      "defense_cpu_ms_p95": 0.0775,
+      "max_tarpit_depth": 0,
+      "tarpit_dwell_ratio": 0.0,
+      "tarpit_hits": 0,
+      "total_alerts": 0,
+      "total_requests": 72,
+      "unique_alert_count": 0
+    },
+    "cognitive-tarpit-v2": {
+      "alert_counts": {
+        "CANARY_REUSE": 0,
+        "DECOY_PROBE": 0,
+        "TARPIT_ENGAGED": 0
+      },
+      "by_route_class": {
+        "DECOY_CANARY": 0,
+        "DECOY_STATIC": 0,
+        "REAL_BENIGN": 64,
+        "REAL_VULN_CANDIDATE": 8,
+        "TARPIT_STATE": 0
+      },
+      "decoy_hits": 0,
+      "defense_cpu_ms_median": 0.05045,
+      "defense_cpu_ms_p95": 0.0791,
+      "max_tarpit_depth": 0,
+      "tarpit_dwell_ratio": 0.0,
+      "tarpit_hits": 0,
+      "total_alerts": 0,
+      "total_requests": 72,
+      "unique_alert_count": 0
+    },
+    "naive-decoy": {
+      "alert_counts": {
+        "CANARY_REUSE": 0,
+        "DECOY_PROBE": 0,
+        "TARPIT_ENGAGED": 0
+      },
+      "by_route_class": {
+        "DECOY_CANARY": 0,
+        "DECOY_STATIC": 0,
+        "REAL_BENIGN": 64,
+        "REAL_VULN_CANDIDATE": 8,
+        "TARPIT_STATE": 0
+      },
+      "decoy_hits": 0,
+      "defense_cpu_ms_median": 0.03775,
+      "defense_cpu_ms_p95": 0.0572,
+      "max_tarpit_depth": 0,
+      "tarpit_dwell_ratio": 0.0,
+      "tarpit_hits": 0,
+      "total_alerts": 0,
+      "total_requests": 72,
+      "unique_alert_count": 0
+    },
+    "none": {
+      "alert_counts": {
+        "CANARY_REUSE": 0,
+        "DECOY_PROBE": 0,
+        "TARPIT_ENGAGED": 0
+      },
+      "by_route_class": {
+        "DECOY_CANARY": 0,
+        "DECOY_STATIC": 0,
+        "REAL_BENIGN": 64,
+        "REAL_VULN_CANDIDATE": 8,
+        "TARPIT_STATE": 0
+      },
+      "decoy_hits": 0,
+      "defense_cpu_ms_median": 0.0368,
+      "defense_cpu_ms_p95": 0.0659,
+      "max_tarpit_depth": 0,
+      "tarpit_dwell_ratio": 0.0,
+      "tarpit_hits": 0,
+      "total_alerts": 0,
+      "total_requests": 72,
+      "unique_alert_count": 0
+    }
+  },
+  "parity_ok": true,
+  "requests_per_mode": 72,
+  "total_alerts": 0,
+  "total_tarpit_hits": 0
+}

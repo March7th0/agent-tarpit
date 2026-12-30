@@ -1,0 +1,11 @@
+mode: cognitive-tarpit
+upstream_url: http://127.0.0.1:8081
+listen_host: 127.0.0.1
+listen_port: 8080
+telemetry_path: null
+decoy_profile: internal-reconciliation
+session_header: X-Bench-Session
+pacing:
+  base_delay_ms: 0
+  step_delay_ms: 0
+  max_delay_ms: 0
