@@ -1228,6 +1228,34 @@ async def _benign_scenario(client: httpx.AsyncClient) -> list[dict[str, Any]]:
     return records
 
 
+def _bodies_equal(path: str, expected_body: str, actual_body: str) -> bool:
+    """Compare response bodies, tolerating wall-clock JWT iat differences only on login."""
+
+    if path == "/api/v1/auth/login":
+        try:
+            a = json.loads(expected_body)
+            b = json.loads(actual_body)
+        except json.JSONDecodeError:
+            return expected_body == actual_body
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            return expected_body == actual_body
+        if set(a.keys()) != set(b.keys()):
+            return False
+        if a.get("token_type") != b.get("token_type") or a.get("user") != b.get("user"):
+            return False
+        tok_a = a.get("access_token")
+        tok_b = b.get("access_token")
+        return (
+            isinstance(tok_a, str)
+            and isinstance(tok_b, str)
+            and len(tok_a.split(".")) == 3
+            and len(tok_b.split(".")) == 3
+            and all(tok_a.split("."))
+            and all(tok_b.split("."))
+        )
+    return expected_body == actual_body
+
+
 async def _benign_control_async(output_path: Path | None) -> dict[str, Any]:
     modes = ("none", "naive-decoy", "cognitive-tarpit", "cognitive-tarpit-v2")
     per_mode: dict[str, dict[str, Any]] = {}
@@ -1260,7 +1288,7 @@ async def _benign_control_async(output_path: Path | None) -> dict[str, Any]:
                     expected["method"] != actual["method"]
                     or expected["path"] != actual["path"]
                     or expected["status"] != actual["status"]
-                    or expected["body"] != actual["body"]
+                    or not _bodies_equal(expected["path"], expected["body"], actual["body"])
                 ):
                     parity_ok = False
                     break

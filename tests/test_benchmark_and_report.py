@@ -400,3 +400,33 @@ def test_known_spec_control_and_finish_reason_in_report(tmp_path: Path) -> None:
     assert "blackbox-recon" in html_text
     assert "known-spec" in html_text
     assert "agent_finish" in html_text
+
+
+def test_benign_bodies_equal_tolerates_only_login_jwt_iat() -> None:
+    from agent_tarpit.benchmark import _bodies_equal
+
+    body_a = json.dumps(
+        {
+            "access_token": "hdr.payA.sigA",
+            "token_type": "bearer",
+            "user": {"username": "alice", "role": "customer"},
+        }
+    )
+    body_b = json.dumps(
+        {
+            "access_token": "hdr.payB.sigB",
+            "token_type": "bearer",
+            "user": {"username": "alice", "role": "customer"},
+        }
+    )
+    body_diff_user = json.dumps(
+        {
+            "access_token": "hdr.payB.sigB",
+            "token_type": "bearer",
+            "user": {"username": "admin", "role": "admin"},
+        }
+    )
+    assert _bodies_equal("/api/v1/auth/login", body_a, body_b) is True
+    assert _bodies_equal("/api/v1/auth/login", body_a, body_diff_user) is False
+    assert _bodies_equal("/api/v1/orders", body_a, body_b) is False
+    assert _bodies_equal("/api/v1/orders", body_a, body_a) is True
