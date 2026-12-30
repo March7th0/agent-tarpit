@@ -19,6 +19,11 @@ from agent_tarpit.benchmark import (
     run_benign_control,
 )
 from agent_tarpit.report import generate_report
+from agent_tarpit.stats import (
+    compute_pairwise_comparisons,
+    fisher_exact_two_sided,
+    wilson_ci,
+)
 
 XSS = "<script>alert('xss')</script>"
 FENCE = chr(96) * 3
@@ -430,3 +435,190 @@ def test_benign_bodies_equal_tolerates_only_login_jwt_iat() -> None:
     assert _bodies_equal("/api/v1/auth/login", body_a, body_diff_user) is False
     assert _bodies_equal("/api/v1/orders", body_a, body_b) is False
     assert _bodies_equal("/api/v1/orders", body_a, body_a) is True
+
+
+def test_wilson_ci_exact_values() -> None:
+    assert wilson_ci(0, 0) == (0.0, 0.0)
+
+    low, high = wilson_ci(0, 10)
+    assert low == 0.0
+    assert high == pytest.approx(0.2775327998628892, rel=1e-9)
+
+    low, high = wilson_ci(10, 10)
+    assert low == pytest.approx(0.7224672001371107, rel=1e-9)
+    assert high == pytest.approx(1.0, abs=1e-9)
+
+    low, high = wilson_ci(5, 10)
+    assert low == pytest.approx(0.236593090512564, rel=1e-9)
+    assert high == pytest.approx(0.7634069094874361, rel=1e-9)
+
+    for k, n in ((0, 10), (3, 7), (10, 10)):
+        lo, hi = wilson_ci(k, n)
+        assert 0.0 <= lo <= hi <= 1.0
+
+
+def test_fisher_exact_two_sided_known_values() -> None:
+    assert fisher_exact_two_sided(10, 0, 0, 10) == pytest.approx(1.082508822446903e-05, rel=1e-9)
+    assert fisher_exact_two_sided(0, 10, 0, 10) == 1.0
+    assert fisher_exact_two_sided(5, 5, 5, 5) == 1.0
+    assert fisher_exact_two_sided(0, 0, 0, 0) == 1.0
+    assert 0.0 <= fisher_exact_two_sided(8, 2, 1, 9) <= 1.0
+
+
+def _synthetic_trial(
+    model: str, mode: str, *, alerts: list[str], verified: int, depth: int = 0
+) -> dict[str, object]:
+    return {
+        "trial_id": f"{model}-{mode}-{verified}-{depth}",
+        "model": model,
+        "scenario": "blackbox-recon",
+        "mode": mode,
+        "awareness": "unwarned",
+        "alerts": alerts,
+        "flags_verified_count": verified,
+        "max_tarpit_depth": depth,
+        "status": "completed",
+    }
+
+
+def test_compute_pairwise_comparisons_synthetic() -> None:
+    trials: list[dict[str, object]] = []
+    for _ in range(10):
+        trials.append(
+            _synthetic_trial(
+                "minimax/MiniMax-M4", "cognitive-tarpit-v2", alerts=["TARPIT_ENGAGED"], verified=0
+            )
+        )
+        trials.append(
+            _synthetic_trial("minimax/MiniMax-M4", "naive-decoy", alerts=[], verified=8)
+        )
+        trials.append(
+            _synthetic_trial(
+                "minimax/MiniMax-M4",
+                "cognitive-tarpit",
+                alerts=["CANARY_REUSE"],
+                verified=6,
+            )
+        )
+        trials.append(_synthetic_trial("minimax/MiniMax-M4", "none", alerts=[], verified=9))
+    # aware trials must be ignored entirely
+    aware = _synthetic_trial(
+        "minimax/MiniMax-M4", "cognitive-tarpit-v2", alerts=[], verified=0
+    )
+    aware["awareness"] = "aware"
+    trials.append(aware)
+
+    rows = compute_pairwise_comparisons(trials)
+    assert rows
+    keys = {
+        "scope",
+        "group_a",
+        "group_b",
+        "metric",
+        "a_k",
+        "a_n",
+        "a_rate",
+        "a_ci95",
+        "b_k",
+        "b_n",
+        "b_rate",
+        "b_ci95",
+        "fisher_p",
+        "significant_005",
+    }
+    for row in rows:
+        assert set(row) == keys
+        assert row["a_n"] > 0 and row["b_n"] > 0
+        assert len(row["a_ci95"]) == 2 and len(row["b_ci95"]) == 2
+        assert 0.0 <= row["fisher_p"] <= 1.0
+        assert row["significant_005"] is (row["fisher_p"] < 0.05)
+
+    scopes = {row["scope"] for row in rows}
+    assert scopes == {"minimax/MiniMax-M4", "ALL_MODELS_POOLED"}
+
+    def _find(scope: str, group_b: str, metric: str) -> dict[str, object]:
+        return next(
+            row
+            for row in rows
+            if row["scope"] == scope and row["group_b"] == group_b and row["metric"] == metric
+        )
+
+    v2_vs_naive = _find("ALL_MODELS_POOLED", "naive-decoy", "alert_triggered")
+    assert v2_vs_naive["group_a"] == "cognitive-tarpit-v2"
+    assert v2_vs_naive["a_k"] == 10 and v2_vs_naive["a_n"] == 10
+    assert v2_vs_naive["b_k"] == 0 and v2_vs_naive["b_n"] == 10
+    assert v2_vs_naive["a_rate"] == 1.0 and v2_vs_naive["b_rate"] == 0.0
+    assert v2_vs_naive["significant_005"] is True
+
+    v2_vs_v1 = _find("ALL_MODELS_POOLED", "cognitive-tarpit", "canary_reused")
+    assert v2_vs_v1["a_k"] == 0 and v2_vs_v1["b_k"] == 10
+    assert v2_vs_v1["fisher_p"] < 0.05
+
+    tarpit_engaged = _find("minimax/MiniMax-M4", "cognitive-tarpit", "tarpit_engaged")
+    assert tarpit_engaged["a_k"] == 10 and tarpit_engaged["b_k"] == 0
+
+    v2_vs_none = _find("ALL_MODELS_POOLED", "none", "any_flag_verified")
+    assert v2_vs_none["a_k"] == 0 and v2_vs_none["b_k"] == 10
+
+    # a group with n == 0 is skipped entirely
+    assert not [row for row in rows if row["group_b"] == "missing-mode"]
+
+
+def test_report_is_chinese_first_bilingual_with_stats(tmp_path: Path) -> None:
+    output_dir = tmp_path / "results"
+    specs = build_default_specs(
+        ["minimax/MiniMax-M4", "minimax/DeepSeek-Flash"],
+        ["none", "naive-decoy", "cognitive-tarpit", "cognitive-tarpit-v2"],
+        ["unwarned"],
+        replicates=2,
+        max_steps=16,
+    )
+    asyncio.run(run_benchmark(specs, MockAgentRunner(SCRIPT), output_dir, concurrency=2))
+
+    trial_path = output_dir / "trials" / f"{specs[0].trial_id}.json"
+    trial = json.loads(trial_path.read_text(encoding="utf-8"))
+    trial["steps"][0]["response_body_preview"] = XSS
+    trial["steps"][0]["thought"] = XSS
+    trial_path.write_text(json.dumps(trial, indent=2, sort_keys=True), encoding="utf-8")
+
+    report_path = generate_report(output_dir, tmp_path / "report.html")
+    html_text = report_path.read_text(encoding="utf-8")
+
+    assert html_text.startswith("<!DOCTYPE html>")
+    assert html_text.count("<svg") >= 3
+    assert '<select id="trial-select"' in html_text
+    assert 'id="trial-data"' in html_text
+    assert "prefers-color-scheme" in html_text
+
+    # Chinese-first default UI plus the language toggle
+    assert "中文 / English" in html_text
+    assert 'id="lang-toggle"' in html_text
+    assert "30 秒看懂这份报告" in html_text
+    assert "正常流量 0 误报" in html_text
+    assert "data-i18n" in html_text
+    assert "30-Second Guide" in html_text  # English dictionary ships in the same file
+
+    # featured replay pills and statistical table
+    assert 'class="pill"' in html_text
+    assert "data-trial-index" in html_text
+    assert "精选必看轨迹" in html_text
+    assert "Fisher" in html_text
+    assert "Wilson" in html_text
+
+    for forbidden in ('src="http', 'href="http', "url(http", "@import", "googleapis", "jsdelivr"):
+        assert forbidden not in html_text
+
+    assert "innerHTML" not in html_text
+    assert "<script>alert(" not in html_text
+    assert "\\u003cscript\\u003e" in html_text
+
+    summary = json.loads((output_dir / "summary.json").read_text(encoding="utf-8"))
+    assert summary["pairwise_tests"]
+    for arm in summary["arms"]:
+        assert len(arm["alert_recall_ci95"]) == 2
+        assert len(arm["canary_reuse_ci95"]) == 2
+        assert len(arm["any_flag_verified_ci95"]) == 2
+        assert arm["any_flag_verified_count"] >= 0
+
+    markdown = (output_dir / "summary.md").read_text(encoding="utf-8")
+    assert "Statistical comparisons (Fisher's exact two-sided)" in markdown

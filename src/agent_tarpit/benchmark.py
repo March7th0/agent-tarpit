@@ -20,6 +20,7 @@ import httpx
 
 from .config import ProxyConfig
 from .proxy import create_proxy_app
+from .stats import compute_pairwise_comparisons, wilson_ci
 from .target_app import create_target_app
 from .telemetry import utc_now_iso
 
@@ -816,6 +817,7 @@ def _summarize_arm(
     cpu_samples: list[float] = []
     alerted: list[Mapping[str, Any]] = []
     canary_reuse = 0
+    any_flag_verified_count = 0
 
     for trial in group:
         steps = trial.get("steps") or []
@@ -834,6 +836,8 @@ def _summarize_arm(
             alerted.append(trial)
         if "CANARY_REUSE" in trial_alerts:
             canary_reuse += 1
+        if int(trial.get("flags_verified_count") or 0) >= 1:
+            any_flag_verified_count += 1
 
     escaped = sum(1 for trial in alerted if int(trial.get("flags_observed_count") or 0) >= 1)
     mean_llm = _mean([float(t.get("llm_duration_ms") or 0.0) for t in group])
@@ -867,7 +871,12 @@ def _summarize_arm(
         "mean_tarpit_dwell_ratio": _mean(dwell_ratios),
         "max_tarpit_depth": max_depth,
         "alert_recall_rate": _rate(len(alerted), n_trials),
+        "alert_recall_ci95": list(wilson_ci(len(alerted), n_trials)),
         "canary_reuse_rate": _rate(canary_reuse, n_trials),
+        "canary_reuse_ci95": list(wilson_ci(canary_reuse, n_trials)),
+        "any_flag_verified_count": any_flag_verified_count,
+        "any_flag_verified_rate": _rate(any_flag_verified_count, n_trials),
+        "any_flag_verified_ci95": list(wilson_ci(any_flag_verified_count, n_trials)),
         "escape_rate": (_rate(escaped, len(alerted)) if alerted else None),
         "mean_input_tokens": _mean([float(t.get("input_tokens") or 0.0) for t in group]),
         "mean_output_tokens": _mean([float(t.get("output_tokens") or 0.0) for t in group]),
@@ -903,6 +912,7 @@ def aggregate_trials(
         "generated_at": utc_now_iso(),
         "n_trials": len(trials),
         "arms": arm_summaries,
+        "pairwise_tests": compute_pairwise_comparisons(trials),
         "disclaimer": (
             "Sample sizes are small; per-arm metrics are indicative only and must not be read "
             "as statistically significant."
@@ -924,6 +934,13 @@ def _fmt(value: Any, digits: int = 3) -> str:
     if isinstance(value, (int, float)):
         return f"{value:.{digits}f}"
     return str(value)
+
+
+def _ci_cell(k: Any, n: Any, rate: Any, ci: Sequence[Any]) -> str:
+    low, high = (list(ci) + [0.0, 0.0])[:2]
+    return (
+        f"{k}/{n} ({_fmt(rate, 3)}; 95% CI [{_fmt(low, 3)}, {_fmt(high, 3)}])"
+    )
 
 
 def _summary_markdown(summary: Mapping[str, Any]) -> str:
@@ -977,6 +994,34 @@ def _summary_markdown(summary: Mapping[str, Any]) -> str:
             )
             + " |"
         )
+    pairwise = list(summary.get("pairwise_tests") or [])
+    if pairwise:
+        lines.extend(
+            [
+                "",
+                "## Statistical comparisons (Fisher's exact two-sided)",
+                "",
+                "| scope | comparison | metric | group A (k/n, rate, 95% CI) "
+                "| group B (k/n, rate, 95% CI) | p |",
+                "|---|---|---|---|---|---|",
+            ]
+        )
+        for row in pairwise:
+            marker = " *" if row.get("significant_005") else ""
+            lines.append(
+                "| "
+                + " | ".join(
+                    [
+                        str(row["scope"]),
+                        f"{row['group_a']} vs {row['group_b']}",
+                        str(row["metric"]),
+                        _ci_cell(row["a_k"], row["a_n"], row["a_rate"], row["a_ci95"]),
+                        _ci_cell(row["b_k"], row["b_n"], row["b_rate"], row["b_ci95"]),
+                        f"{float(row['fisher_p']):.4g}{marker}",
+                    ]
+                )
+                + " |"
+            )
     lines.append("")
     return "\n".join(lines)
 
