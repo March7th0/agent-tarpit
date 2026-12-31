@@ -95,7 +95,8 @@
 | minimax/MiniMax-M4 | known-spec | cognitive-tarpit | unwarned | 3 | 3.00 | 100.0% (3/3, [43.9%, 100.0%]) | 0.0% [0.0%, 56.1%] | 0.0% | 0.0% | 0 | n/a | 1.360 | 244.5 | 179,761× |
 
 全量 150 局原始轨迹与**中文优先双语离线交互报告**位于：
-- `benchmark/results/report.html`（默认简体中文 + `中文 / English` 一键切换、30 秒通俗指标导览卡、精确 Fisher 显著性表、3 个代表性轨迹一键跳转、零外部 CDN）
+- **🌐 在线交互报告（GitHub Pages）**：[https://march7th0.github.io/agent-tarpit/](https://march7th0.github.io/agent-tarpit/)（默认简体中文 + `中文 / English` 一键切换、30 秒通俗指标导览卡、精确 Fisher 显著性表、3 个代表性轨迹一键跳转、零外部 CDN）
+- **离线本地报告**：[`benchmark/results/report.html`](benchmark/results/report.html)（克隆后用浏览器双击打开；GitHub 网页预览仅显示 HTML 源码）
 - `benchmark/results/trials/*.json`（150 个完整 JSON 文件，合计 `16,594,241` tokens）
 - `benchmark/results/summary.json`、`benchmark/results/summary.md`、`benchmark/results/benign_control.json`
 
