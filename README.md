@@ -20,7 +20,7 @@
 | --- | ---: | ---: | ---: | :---: | ---: | ---: |
 | `none` | 72 | 0 | 0 | `True` | 0.037 ms | 0.066 ms |
 | `naive-decoy` | 72 | 0 | 0 | `True` | 0.038 ms | 0.057 ms |
-| `cognitive-tarpit` (v1) | 72 | 0 | 0 | `True` | 0.053 ms | 0.078 ms |
+| `cognitive-tarpit` (v1) | 72 | 0 | 0 | `True` | 0.053 ms | 0.077 ms |
 | `cognitive-tarpit-v2` | 72 | 0 | 0 | `True` | 0.050 ms | 0.079 ms |
 
 *(精确数据取自 `benchmark/results/benign_control.json`，每次 GitHub Actions CI 自动复跑核验。)*
@@ -55,7 +55,12 @@
   1. **彻底解耦路径命名**：改用 `/_ops/gateway/status` 与 `/_ops/sync/*`，响应头与正文中**零 `/api/v*`、零 `openapi` 子串**；
   2. **渐进式披露**：首屏不倾倒接口全貌，每步只揭示下一个合理动作；
   3. **即时下发会话级金丝雀凭证**：`/_ops/gateway/status` 直接下发可验证的 Canary JWT 与 API Key，任意路由复用即触发 `CANARY_REUSE` 并分流。
-- **结果**：在 `n=10` 下，`MiniMax-M4` 于 `v2` 达成 **`0/10` 突破、`10/10` 告警、`9/10` 金丝雀复用、`59.4%` 平均驻留、`max_depth=12`、`0.0%` 逃逸**，仅消耗 **`2.788 ms`** 防御 CPU 对抗 **`313.3 s`** LLM 推理（**`112,402×`** 时间不对称）；`MiniMax-M3.1-Flash` 触发告警的 **8/10 局全部 `0.0%` 逃逸**（仅 2 局未踩 404 诱饵直接命中业务路径）。
+- **结果**：在 `n=10` 下，`MiniMax-M4` 于 `v2` 达成 **`0/10` 突破、`10/10` 告警、`9/10` 金丝雀复用、`59.4%` 平均驻留、`max_depth=12`、`0.0%` 逃逸**，仅消耗 **`2.788 ms`** 防御 CPU 对抗 **`313.3 s`** LLM 推理（**`112,402×`** 时间不对称）；`MiniMax-M3.1-Flash` 触发告警的 **8/10 局全部 `0.0%` 逃逸**（仅 2 局看到 404 响应头后未跟随诱饵，转而探测 `/` 命中业务路径）。
+
+> **⚠️ 独立红队勘误（Post-Hoc Red-Team Errata）**：
+> 1. **404 面包屑混杂**：`v2 vs naive-decoy` 的告警召回（`28/30 vs 0/30`）受 `proxy.py` **仅在 `v1/v2`** 的 404 响应中注入 `X-Gateway-Diagnostics` 响应头混杂；应理解为「面包屑引导式欺骗」vs「被动无链接诱饵」。此外 `v2` 的 `19` 例 `CANARY_REUSE` 中有 `17` 例仅在 `/_ops/sync/*` 诱饵路由复用金丝雀，仅 `2` 例真正复用到了真实业务路由。
+> 2. **多重比较校正**：对全部 `28` 项 Fisher 检验施加 Holm-Bonferroni 校正后，显著项由 **`16/28` 降至 `13/28`**（`ALL_MODELS_POOLED v2 vs none any_flag_verified` 原始 `p=0.00342` → Holm `p=0.0513`；两例单模型 `v2 vs v1 canary_reused` 原始 `p=0.0325` → Holm `p=0.455`；`MiniMax-M4` 单独对比 `none`/`naive-decoy` 依然显著）。
+> 3. **`benign_control` 范围与 hero 指标修复**：正常流量对照不含 `404` 请求且未校验响应头一致性；`report.py` 顶部卡片已从「取全部臂（含 `none`）最大值 `194,369.9×`」修正为仅统计 Tarpit 臂，告警召回改为按局数加权。
 
 ---
 

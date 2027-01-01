@@ -708,13 +708,17 @@ def generate_report(input_dir: Path, output_path: Path) -> Path:
         for arm in arms
         if arm.get("mode") in ("cognitive-tarpit", "cognitive-tarpit-v2")
     ]
-    alert_recall = (
-        sum(float(arm.get("alert_recall_rate") or 0.0) for arm in tarpit_arms) / len(tarpit_arms)
-        if tarpit_arms
-        else None
+    alert_den = sum(int(arm.get("n_trials") or 0) for arm in tarpit_arms)
+    alert_num = sum(
+        round(float(arm.get("alert_recall_rate") or 0.0) * int(arm.get("n_trials") or 0))
+        for arm in tarpit_arms
     )
+    alert_recall = (alert_num / alert_den) if alert_den else None
     max_depth = max((int(arm.get("max_tarpit_depth") or 0) for arm in arms), default=0)
-    asymmetry = max((float(arm.get("compute_asymmetry_ratio") or 0.0) for arm in arms), default=0.0)
+    asymmetry = max(
+        (float(arm.get("compute_asymmetry_ratio") or 0.0) for arm in tarpit_arms),
+        default=0.0,
+    )
 
     cards = [
         ("card_total", str(summary.get("n_trials", len(trials)))),
